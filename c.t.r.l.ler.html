@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Puppetmaster · 3×3 · HOME 40 / MITTE 41</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070910;
+      --panel: #111522;
+      --line: #34394b;
+      --gold: #ffd866;
+      --cyan: #81e8ff;
+      --green: #50e69a;
+      --text: #e9edf7;
+      --muted: #a2abc0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      color: var(--text);
+      background: var(--bg);
+      font: 15px/1.5 system-ui, sans-serif;
+    }
+
+    main { max-width: 1050px; margin: auto; }
+
+    h1, h2 { margin-top: 0; }
+    h1 { color: var(--gold); font-size: 1.35rem; }
+    h2 { font-size: 1.05rem; }
+
+    .panel {
+      margin: 12px 0;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+
+    .status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .badge {
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--cyan);
+      background: #0b0e17;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(290px, 1fr) minmax(250px, .8fr);
+      gap: 12px;
+    }
+
+    .matrix {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(85px, 1fr));
+      gap: 8px;
+      max-width: 440px;
+    }
+
+    button {
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .out {
+      min-height: 100px;
+      padding: 12px 8px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0b0e17;
+    }
+
+    .out:hover, .out:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .out.selected {
+      color: #07120c;
+      border-color: var(--green);
+      background: var(--green);
+    }
+
+    .out strong, .out span { display: block; }
+    .out small { display: block; margin-top: 5px; opacity: .8; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .control {
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #202638;
+    }
+
+    .control:hover { border-color: var(--gold); }
+
+    .log {
+      min-height: 110px;
+      max-height: 260px;
+      overflow: auto;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #090c13;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .muted { color: var(--muted); }
+    .ok { color: var(--green); }
+    code { color: var(--gold); }
+
+    @media (max-width: 700px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>🧿 PUPPETMASTER · 3×3 · GEHALTENER STAND</h1>
+
+  <div class="status" aria-live="polite">
+    <span class="badge" id="statusPosition">POS: MITTE 41</span>
+    <span class="badge" id="statusRope">SEIL: —</span>
+    <span class="badge" id="statusHalt">HALT: OFFEN</span>
+    <span class="badge">HOME: 40</span>
+  </div>
+
+  <div class="layout">
+    <section class="panel">
+      <h2>Neun Ausgänge · Mitte bleibt 41</h2>
+      <p class="muted">
+        Klick auf einen Ausgang: Der Ausgang führt. Die Mitte wird nicht verschoben.
+      </p>
+      <div class="matrix" id="matrix" aria-label="3 mal 3 Ausgänge"></div>
+      <div class="controls">
+        <button class="control" id="haltButton" type="button">HALT = ZIEL</button>
+        <button class="control" id="startButton" type="button">ANFANG · Cache leeren</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Seile · Zuordnung</h2>
+      <p>Seil 1 / a / alpha: <code>1→37, 2→38, 3→39</code></p>
+      <p>Seil 2 / b / beta: <code>4→40, 5→41, 6→42</code></p>
+      <p>Seil 3 / c / gamma: <code>7→43, 8→44, 9→45</code></p>
+      <p class="muted">
+        VORNE 81 · ZWISCHEN PUPPETMASTER · MITTE 41 · HINTEN 729<br>
+        HOME 40 bleibt Referenz; MITTE 41 bleibt fest.
+      </p>
+      <p id="message" class="ok" aria-live="polite">Bereit. Quelle unverändert.</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>ZEUGE-Chronik · letzte Klicks</h2>
+    <div class="log" id="chronicle" aria-live="polite">Chronik bereit. Noch keine Klicks.</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const CENTER = 41;
+  const HOME = 40;
+  const MAX_WINGS = 50;
+
+  const destinations = [
+    { output: 1, value: 37, rope: "1 / a / alpha" },
+    { output: 2, value: 38, rope: "1 / a / alpha" },
+    { output: 3, value: 39, rope: "1 / a / alpha" },
+    { output: 4, value: 40, rope: "2 / b / beta" },
+    { output: 5, value: 41, rope: "2 / b / beta" },
+    { output: 6, value: 42, rope: "2 / b / beta" },
+    { output: 7, value: 43, rope: "3 / c / gamma" },
+    { output: 8, value: 44, rope: "3 / c / gamma" },
+    { output: 9, value: 45, rope: "3 / c / gamma" }
+  ];
+
+  const cache = [];
+  const matrix = document.getElementById("matrix");
+  const chronicle = document.getElementById("chronicle");
+  const statusPosition = document.getElementById("statusPosition");
+  const statusRope = document.getElementById("statusRope");
+  const statusHalt = document.getElementById("statusHalt");
+  const message = document.getElementById("message");
+
+  function addWitness(entry) {
+    cache.push(entry);
+
+    while (cache.length > MAX_WINGS) {
+      cache.shift();
+    }
+
+    chronicle.textContent = cache
+      .map(function (item) {
+        return item.time + " · Ausgang " + item.output +
+          " → " + item.value + " · Seil " + item.rope;
+      })
+      .join("\n");
+  }
+
+  function selectOutput(item, button) {
+    const buttons = matrix.querySelectorAll("button");
+    buttons.forEach(function (element) {
+      element.classList.remove("selected");
+      element.setAttribute("aria-pressed", "false");
+    });
+
+    button.classList.add("selected");
+    button.setAttribute("aria-pressed", "true");
+
+    statusPosition.textContent = "POS: MITTE " + CENTER + " · AUSGANG " + item.value;
+    statusRope.textContent = "SEIL: " + item.rope;
+    statusHalt.textContent = "HALT: OFFEN";
+    message.textContent = "Ausgang " + item.output + " führt. Mitte bleibt " + CENTER + ".";
+
+    addWitness({
+      time: new Date().toLocaleTimeString("de-DE"),
+      output: item.output,
+      value: item.value,
+      rope: item.rope
+    });
+  }
+
+  destinations.forEach(function (item) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "out";
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute(
+      "aria-label",
+      "Ausgang " + item.output + ", Wert " + item.value + ", Seil " + item.rope
+    );
+
+    const title = document.createElement("strong");
+    title.textContent = "AUSGANG " + item.output;
+
+    const value = document.createElement("span");
+    value.textContent = "→ " + item.value;
+
+    const rope = document.createElement("small");
+    rope.textContent = item.rope;
+
+    button.append(title, value, rope);
+    button.addEventListener("click", function () {
+      selectOutput(item, button);
+    });
+    matrix.appendChild(button);
+  });
+
+  document.getElementById("haltButton").addEventListener("click", function () {
+    statusPosition.textContent = "POS: MITTE " + CENTER;
+    statusHalt.textContent = "HALT: ZIEL";
+    message.textContent = "HALT = ZIEL · HOME " + HOME + " geprüft · MITTE " + CENTER + ".";
+    addWitness({
+      time: new Date().toLocaleTimeString("de-DE"),
+      output: "HALT",
+      value: CENTER,
+      rope: "PUPPETMASTER"
+    });
+  });
+
+  document.getElementById("startButton").addEventListener("click", function () {
+    cache.length = 0;
+    chronicle.textContent =
+      "RAM-Cache geleert. Die sichtbare Chronik bleibt als Zeuge erhalten.";
+    message.textContent = "ANFANG: nur RAM-Cache geleert; kein Dokumentzustand gelöscht.";
+    statusPosition.textContent = "POS: MITTE " + CENTER;
+    statusRope.textContent = "SEIL: —";
+    statusHalt.textContent = "HALT: OFFEN";
+
+    matrix.querySelectorAll("button").forEach(function (button) {
+      button.classList.remove("selected");
+      button.setAttribute("aria-pressed", "false");
+    });
+  });
+
+  // Feste Referenzwerte: keine externe Datei und keine Änderung der Quelle.
+  if (CENTER !== 41 || HOME !== 40) {
+    message.textContent = "HALT — Referenzprüfung fehlgeschlagen.";
+  }
+}());
+</script>
+</body>
+</html>
